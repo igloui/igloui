@@ -860,7 +860,7 @@ function _renderSettingsNow(){
   if(_flat.length){
     html+=`<div style="padding:34px 20px 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,0.35);padding-bottom:8px">Wszystkie</div>`;
     _flat.forEach(h=>{
-      html+=`<div onclick="openHabitDetail('${h.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 2px;border-bottom:1px solid var(--sep);font-size:17px;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span><span style="font-size:14px;color:rgba(255,255,255,0.4);flex-shrink:0">${h.time||''}</span></div>`;
+      html+=`<div onclick="openHabitDetail('${h.id}')" style="display:flex;justify-content:center;align-items:center;gap:10px;background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 10px;margin-bottom:6px;font-size:18px;color:#fff;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span>${h.time?`<span style="font-size:14px;color:rgba(255,255,255,0.6);flex-shrink:0">${h.time}</span>`:''}</div>`;
     });
     html+=`</div>`;
   }
@@ -1143,7 +1143,7 @@ function openHabitDetail(hId,defaultSector){
   body.appendChild(daysRow);
   const tWrap=document.createElement('div'); tWrap.style.cssText='display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:24px';
   const tIn=document.createElement('input'); tIn.type='time'; tIn.id='hdt'; tIn.value=h.time||'';
-  tIn.style.cssText='width:auto;background:rgba(255,255,255,0.08);border:none;border-radius:14px;padding:8px 14px;font-size:17px;color:rgba(255,255,255,0.85);text-align:center;font-family:inherit;color-scheme:dark;outline:none';
+  tIn.style.cssText='width:auto;min-width:150px;background:rgba(255,255,255,0.12);border:none;border-radius:var(--radius);padding:14px 24px;font-size:24px;color:#fff;text-align:center;font-family:inherit;color-scheme:dark;outline:none';
   const tClr=document.createElement('button'); tClr.textContent='×';
   tClr.style.cssText='background:none;border:none;color:rgba(255,255,255,0.4);font-size:22px;line-height:1;cursor:pointer;padding:4px 6px';
   tClr.onclick=()=>{ tIn.value=''; };
