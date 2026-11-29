@@ -354,9 +354,12 @@ function _lsGet(k){ try{ return localStorage.getItem(k)||''; }catch{ return ''; 
 const CLOUD_URL=_lsGet('hs9_cloud_url'), CLOUD_KEY=_lsGet('hs9_cloud_key');
 function setupCloud(){
   try{ localStorage.setItem('hs9_cloud_asked','1'); }catch{}
-  const u=prompt('Adres wdrożenia Apps Script (https://script.google.com/...):',CLOUD_URL); if(u===null) return;
-  const k=prompt('Tajny klucz (taki sam jak SECRET w skrypcie):',CLOUD_KEY); if(k===null) return;
-  try{ localStorage.setItem('hs9_cloud_url',u.trim()); localStorage.setItem('hs9_cloud_key',k.trim()); }catch{}
+  const u=prompt('Adres wdrożenia Apps Script (https://script.google.com/.../exec).\nPuste = bez zmian.',''); if(u===null) return;
+  const k=prompt('Tajny klucz (taki sam jak SECRET w skrypcie).\nPuste = bez zmian.',''); if(k===null) return;
+  try{
+    if(u.trim()) localStorage.setItem('hs9_cloud_url',u.trim());
+    if(k.trim()) localStorage.setItem('hs9_cloud_key',k.trim());
+  }catch{}
   location.reload();
 }
 const _cloudOn=!!(CLOUD_URL&&CLOUD_KEY);
@@ -410,7 +413,7 @@ async function _cloudPush(){
     const j=await r.json();
     if(j.ok){ if(state.updatedAt===ts) _cloudDirty=false; else again=true; _cloudStatus('☁️✅'); }
     else if(j.remote&&j.remote.state&&j.remote.updatedAt>(state.updatedAt||0)){ _applyRemote(j.remote); _cloudDirty=false; _cloudStatus('☁️✅'); }
-    else _cloudStatus('☁️❌', j.error==='key'?'Zły klucz — porównaj SECRET w skrypcie i w aplikacji':'Skrypt odrzucił zapis');
+    else _cloudStatus('☁️❌', j.error==='key'?'Zły klucz — zapisany w aplikacji ma '+CLOUD_KEY.length+' zn. (adres kończy się: …'+CLOUD_URL.slice(-12)+')':'Skrypt odrzucił zapis');
   }catch(e){ _cloudStatus('☁️❌',_cloudErr(e)); }
   _cloudBusy=false;
   if(again) _cloudSchedule();
@@ -422,7 +425,7 @@ async function _cloudPull(){
   try{
     const r=await fetch(CLOUD_URL+'?key='+encodeURIComponent(CLOUD_KEY));
     const j=await r.json();
-    if(!j.ok){ _cloudStatus('☁️❌', j.error==='key'?'Zły klucz — porównaj SECRET w skrypcie i w aplikacji':'Skrypt odrzucił zapytanie'); return; }
+    if(!j.ok){ _cloudStatus('☁️❌', j.error==='key'?'Zły klucz — zapisany w aplikacji ma '+CLOUD_KEY.length+' zn. (adres kończy się: …'+CLOUD_URL.slice(-12)+')':'Skrypt odrzucił zapytanie'); return; }
     const rm=j.remote, loc=state.updatedAt||0;
     if(rm&&rm.state&&rm.updatedAt>loc) _applyRemote(rm);
     else if(!rm||!rm.state||rm.updatedAt<loc){ _cloudDirty=true; _cloudSchedule(); return; }
