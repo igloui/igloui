@@ -604,7 +604,7 @@ function _renderHomeNow(){
   const habits=state.habits
     .map((h,i)=>({h,i}))
     .filter(({h})=>h.days.includes(jsd)&&_timeReached(h))
-    .sort((a,b)=>(a.h.time||'').localeCompare(b.h.time||'')||(a.h.order||0)-(b.h.order||0)||(a.i-b.i))
+    .sort((a,b)=>(a.h.order||0)-(b.h.order||0)||(a.i-b.i))
     .map(({h})=>h);
   const remaining=habits.filter(h=>{
     if(isWeekendHabit(h)) return !isWeekendDone(h.id);
@@ -854,13 +854,13 @@ function _renderSettingsNow(){
   const settingsOpen=_uiSettingsOpen;
 
   // ── PER-RENDER HABIT CACHE (computed once, reused throughout) ──
-  const _flat=state.habits.map((h,i)=>({h,i})).sort((a,b)=>(a.h.time||'').localeCompare(b.h.time||'')||(a.h.order||0)-(b.h.order||0)||(a.i-b.i)).map(({h})=>h);
+  const _flat=state.habits.map((h,i)=>({h,i})).sort((a,b)=>(a.h.order||0)-(b.h.order||0)||(a.i-b.i)).map(({h})=>h);
   html+=_renderCalendar(_flat);
-  html+=`<div style="display:flex;justify-content:center;padding:22px 0 0"><button onclick="openNewHabit()" style="width:60px;height:60px;border-radius:50%;border:none;background:rgba(255,255,255,0.18);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation">${plusSVG.replace(/width=\"14\" height=\"14\"/,'width=\"30\" height=\"30\"')}</button></div>`;
+  html+=`<div style="display:flex;justify-content:center;padding:22px 0 0"><button onclick="openNewHabit()" style="width:44px;height:44px;border-radius:50%;border:none;background:rgba(255,255,255,0.18);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation">${plusSVG.replace(/width=\"14\" height=\"14\"/,'width=\"22\" height=\"22\"')}</button></div>`;
   if(_flat.length){
-    html+=`<div style="padding:34px 20px 0">`;
+    html+=`<div style="padding:34px 20px 0" ondragover="_shbDragOver(event)" ondrop="_shbDrop(event)" ondragend="_shbDragEnd(event)" ontouchstart="_shbTouchStart(event)" ontouchmove="_shbTouchMove(event)" ontouchend="_shbTouchEnd(event)">`;
     _flat.forEach(h=>{
-      html+=`<div onclick="openHabitDetail('${h.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 10px;margin-bottom:6px;font-size:18px;color:#fff;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span></div>`;
+      html+=`<div class="sector-habit-row" id="shr-${h.id}" data-hid="${h.id}" draggable="true" ondragstart="_shbDragStart(event)" onclick="hRowClick(event,'${h.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 10px;margin-bottom:6px;font-size:18px;color:#fff;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span></div>`;
     });
     html+=`</div>`;
   }
