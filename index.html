@@ -856,11 +856,11 @@ function _renderSettingsNow(){
   // ── PER-RENDER HABIT CACHE (computed once, reused throughout) ──
   const _flat=state.habits.map((h,i)=>({h,i})).sort((a,b)=>(a.h.time||'').localeCompare(b.h.time||'')||(a.h.order||0)-(b.h.order||0)||(a.i-b.i)).map(({h})=>h);
   html+=_renderCalendar(_flat);
-  html+=`<div style="display:flex;justify-content:center;padding:22px 0 0"><button class="add-sector-btn-icon" onclick="openNewHabit()">${plusSVG}</button></div>`;
+  html+=`<div style="display:flex;justify-content:center;padding:22px 0 0"><button onclick="openNewHabit()" style="width:60px;height:60px;border-radius:50%;border:none;background:rgba(255,255,255,0.18);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation">${plusSVG.replace(/width=\"14\" height=\"14\"/,'width=\"30\" height=\"30\"')}</button></div>`;
   if(_flat.length){
     html+=`<div style="padding:34px 20px 0">`;
     _flat.forEach(h=>{
-      html+=`<div onclick="openHabitDetail('${h.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 10px;margin-bottom:6px;font-size:18px;color:#fff;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span>${h.time?`<span style="font-size:14px;color:rgba(255,255,255,0.6);flex-shrink:0">${h.time}</span>`:''}</div>`;
+      html+=`<div onclick="openHabitDetail('${h.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 10px;margin-bottom:6px;font-size:18px;color:#fff;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span></div>`;
     });
     html+=`</div>`;
   }
