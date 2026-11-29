@@ -341,6 +341,15 @@ function _write(){
   _mirror(json);
 }
 // ── Chmura: Arkusz Google (Apps Script) ──
+(function(){ // konfiguracja z linku: https://.../#u=ADRES&k=KLUCZ
+  try{
+    const q=new URLSearchParams(location.hash.slice(1)), u=q.get('u'), k=q.get('k');
+    if(u&&k){
+      localStorage.setItem('hs9_cloud_url',u.trim()); localStorage.setItem('hs9_cloud_key',k.trim()); localStorage.setItem('hs9_cloud_asked','1');
+      history.replaceState(null,'',location.pathname+location.search);
+    }
+  }catch{}
+})();
 function _lsGet(k){ try{ return localStorage.getItem(k)||''; }catch{ return ''; } }
 const CLOUD_URL=_lsGet('hs9_cloud_url'), CLOUD_KEY=_lsGet('hs9_cloud_key');
 function setupCloud(){
@@ -353,13 +362,26 @@ function setupCloud(){
 const _cloudOn=!!(CLOUD_URL&&CLOUD_KEY);
 let _cloudDirty=false,_cloudTimer=null,_cloudBusy=false,_lastSig='';
 function _sig(){ const {updatedAt,...r}=state; return JSON.stringify(r); }
-function _cloudStatus(t){
+let _cloudInfo={ico:'',txt:''};
+function _cloudStatus(t,detail){
   if(!_cloudOn) return;
-  let e=document.getElementById('_cloudSt');
-  if(!e){ e=document.createElement('div'); e.id='_cloudSt';
-    e.style.cssText='position:fixed;left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);z-index:99998;font-size:11px;opacity:.45;pointer-events:none;';
-    document.body.appendChild(e); }
-  e.textContent=t;
+  let txt=detail||'';
+  if(!txt){
+    if(t.includes('⏳')) txt='Synchronizuję…';
+    else if(t.includes('✅')){ const d=new Date(); txt='Zsynchronizowano '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+    else txt='Błąd synchronizacji';
+  }
+  _cloudInfo={ico:t,txt};
+  try{ if(_uiSettingsOpen) renderSettings(); }catch{}
+}
+function _cloudErr(e){
+  return (e instanceof SyntaxError)?'Skrypt zwrócił błąd zamiast danych — wdróż nową wersję (dostęp „Wszyscy”)':'Brak połączenia ze skryptem — sprawdź adres i czy dostęp to „Wszyscy”';
+}
+function _cloudStatusHtml(){
+  let ico,txt,hint='';
+  if(!_cloudOn){ ico='☁️'; txt='Chmura wyłączona'; hint='Dotknij, by wpisać adres i klucz'; }
+  else { ico=_cloudInfo.ico||'☁️'; txt=_cloudInfo.txt||'Nie sprawdzono'; hint='Dotknij, by sprawdzić połączenie'; }
+  return `<div onclick="${_cloudOn?'_cloudPull()':'setupCloud()'}" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:34px 24px 0;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation"><div style="font-size:48px;line-height:1">${ico}</div><div style="font-size:15px;color:#fff">${txt}</div><div style="font-size:12px;color:rgba(255,255,255,0.4)">${hint}</div></div>`;
 }
 function _cloudSchedule(){
   if(!_cloudOn) return;
@@ -388,23 +410,24 @@ async function _cloudPush(){
     const j=await r.json();
     if(j.ok){ if(state.updatedAt===ts) _cloudDirty=false; else again=true; _cloudStatus('☁️✅'); }
     else if(j.remote&&j.remote.state&&j.remote.updatedAt>(state.updatedAt||0)){ _applyRemote(j.remote); _cloudDirty=false; _cloudStatus('☁️✅'); }
-    else _cloudStatus('☁️❌');
-  }catch{ _cloudStatus('☁️❌'); }
+    else _cloudStatus('☁️❌', j.error==='key'?'Zły klucz — porównaj SECRET w skrypcie i w aplikacji':'Skrypt odrzucił zapis');
+  }catch(e){ _cloudStatus('☁️❌',_cloudErr(e)); }
   _cloudBusy=false;
   if(again) _cloudSchedule();
 }
 async function _cloudPull(){
   if(!_cloudOn) return;
   if(_cloudDirty){ _cloudPush(); return; }
+  _cloudStatus('☁️⏳');
   try{
     const r=await fetch(CLOUD_URL+'?key='+encodeURIComponent(CLOUD_KEY));
     const j=await r.json();
-    if(!j.ok){ _cloudStatus('☁️❌'); return; }
+    if(!j.ok){ _cloudStatus('☁️❌', j.error==='key'?'Zły klucz — porównaj SECRET w skrypcie i w aplikacji':'Skrypt odrzucił zapytanie'); return; }
     const rm=j.remote, loc=state.updatedAt||0;
     if(rm&&rm.state&&rm.updatedAt>loc) _applyRemote(rm);
     else if(!rm||!rm.state||rm.updatedAt<loc){ _cloudDirty=true; _cloudSchedule(); return; }
     _cloudStatus('☁️✅');
-  }catch{ _cloudStatus('☁️❌'); }
+  }catch(e){ _cloudStatus('☁️❌',_cloudErr(e)); }
 }
 window.addEventListener('online',()=>{ if(_cloudDirty) _cloudSchedule(); else _cloudPull(); });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&_idbReady) _cloudPull(); });
@@ -889,6 +912,8 @@ function _renderSettingsNow(){
       <span style="font-size:11px;color:white;">Chmura</span>
     </button>
   </div>`;
+
+  html+=_cloudStatusHtml();
 
   } // end settingsOpen
 
