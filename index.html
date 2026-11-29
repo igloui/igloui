@@ -858,9 +858,9 @@ function _renderSettingsNow(){
   html+=_renderCalendar(_flat);
   html+=`<div style="display:flex;justify-content:center;padding:22px 0 0"><button class="add-sector-btn-icon" onclick="openNewHabit()">${plusSVG}</button></div>`;
   if(_flat.length){
-    html+=`<div style="padding:34px 20px 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,0.35);padding-bottom:8px">Wszystkie</div>`;
+    html+=`<div style="padding:34px 20px 0">`;
     _flat.forEach(h=>{
-      html+=`<div onclick="openHabitDetail('${h.id}')" style="display:flex;justify-content:center;align-items:center;gap:10px;background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 10px;margin-bottom:6px;font-size:18px;color:#fff;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span>${h.time?`<span style="font-size:14px;color:rgba(255,255,255,0.6);flex-shrink:0">${h.time}</span>`:''}</div>`;
+      html+=`<div onclick="openHabitDetail('${h.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 10px;margin-bottom:6px;font-size:18px;color:#fff;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span>${h.time?`<span style="font-size:14px;color:rgba(255,255,255,0.6);flex-shrink:0">${h.time}</span>`:''}</div>`;
     });
     html+=`</div>`;
   }
