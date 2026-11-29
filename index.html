@@ -829,7 +829,7 @@ function _renderCalendar(list){
       if(habit.days.includes(d)){
         let span=1;
         while(d+span<7&&habit.days.includes(d+span)) span++;
-        h+=`<div style="grid-column:span ${span};padding:2px 2px"><div onclick="openHabitDetail('${habit.id}')" style="background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 4px;font-size:18px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;text-align:center">${habit.time?habit.time+' · ':''}${habit.name}</div></div>`;
+        h+=`<div style="grid-column:span ${span};padding:2px 2px"><div onclick="openHabitDetail('${habit.id}')" style="background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 4px;font-size:18px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;text-align:center">${habit.name}</div></div>`;
         d+=span;
       } else { h+=`<div style="height:43px"></div>`; d++; }
     }
@@ -857,6 +857,13 @@ function _renderSettingsNow(){
   const _flat=state.habits.map((h,i)=>({h,i})).sort((a,b)=>(a.h.time||'').localeCompare(b.h.time||'')||(a.h.order||0)-(b.h.order||0)||(a.i-b.i)).map(({h})=>h);
   html+=_renderCalendar(_flat);
   html+=`<div style="display:flex;justify-content:center;padding:22px 0 0"><button class="add-sector-btn-icon" onclick="openNewHabit()">${plusSVG}</button></div>`;
+  if(_flat.length){
+    html+=`<div style="padding:34px 20px 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,0.35);padding-bottom:8px">Wszystkie</div>`;
+    _flat.forEach(h=>{
+      html+=`<div onclick="openHabitDetail('${h.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 2px;border-bottom:1px solid var(--sep);font-size:17px;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span><span style="font-size:14px;color:rgba(255,255,255,0.4);flex-shrink:0">${h.time||''}</span></div>`;
+    });
+    html+=`</div>`;
+  }
 
   // ── GEAR ICON — toggles sectors/settings below ──
   html+=`<div onclick="toggleFold('settings')" style="display:flex;align-items:center;justify-content:center;padding:32px 20px 14px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation">
@@ -1094,9 +1101,6 @@ function openHabitDetail(hId,defaultSector){
   if(isNew) nameInput.setAttribute('autofocus','autofocus');
   nameInput.placeholder=''; nameInput.style.cssText='width:100%;text-align:center';
   nameWrap.appendChild(nameInput); body.appendChild(nameWrap);
-  const tWrap=document.createElement('div'); tWrap.style.cssText='display:flex;justify-content:center;padding:0 0 22px';
-  const tIn=document.createElement('input'); tIn.type='time'; tIn.id='hdt'; tIn.value=h.time||''; tIn.className='hd-name-input'; tIn.style.cssText='width:auto;text-align:center;font-size:22px';
-  tWrap.appendChild(tIn); body.appendChild(tWrap);
 
   // Days — jeśli sektor weekendowy (tylko sob+niedz) → jeden guzik "Weekend"
   const daysRow=document.createElement('div');
@@ -1137,6 +1141,13 @@ function openHabitDetail(hId,defaultSector){
     });
   }
   body.appendChild(daysRow);
+  const tWrap=document.createElement('div'); tWrap.style.cssText='display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:24px';
+  const tIn=document.createElement('input'); tIn.type='time'; tIn.id='hdt'; tIn.value=h.time||'';
+  tIn.style.cssText='width:auto;background:rgba(255,255,255,0.08);border:none;border-radius:14px;padding:8px 14px;font-size:17px;color:rgba(255,255,255,0.85);text-align:center;font-family:inherit;color-scheme:dark;outline:none';
+  const tClr=document.createElement('button'); tClr.textContent='×';
+  tClr.style.cssText='background:none;border:none;color:rgba(255,255,255,0.4);font-size:22px;line-height:1;cursor:pointer;padding:4px 6px';
+  tClr.onclick=()=>{ tIn.value=''; };
+  tWrap.appendChild(tIn); tWrap.appendChild(tClr); body.appendChild(tWrap);
 
   // URL — centered icon, tap expands input below
   const urlRow=document.createElement('div');
