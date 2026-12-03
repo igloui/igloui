@@ -286,6 +286,7 @@ function goTo(screenId){
 let _saveTimer=null;
 let _lastPurgeDay='';
 function _purgeOldEntries(){
+  if(!_cloudOn||!_everSynced||_cloudDirty) return; // bez chmury i przed synchronizacją nic nie kasujemy
   const t=today(); if(_lastPurgeDay===t) return; _lastPurgeDay=t;
   const now=new Date();
   if(state.daily){
@@ -296,9 +297,9 @@ function _purgeOldEntries(){
         const jan4=new Date(+y,0,4);
         const weekMs=(+w-1)*7*864e5;
         const weekDate=new Date(jan4.getTime()-((jan4.getDay()||7)-1)*864e5+weekMs);
-        if((now-weekDate)/(864e5)>180) delete state.daily[dk];
+        if((now-weekDate)/(864e5)>45) delete state.daily[dk];
       } else {
-        if((now-new Date(dk+'T00:00:00'))/(864e5)>90) delete state.daily[dk];
+        if((now-new Date(dk+'T00:00:00'))/(864e5)>14) delete state.daily[dk];
       }
     }
   }
@@ -343,31 +344,53 @@ function _write(){
 // ── Chmura: Arkusz Google (Apps Script) ──
 (function(){ // konfiguracja z linku: https://.../#u=ADRES&k=KLUCZ
   try{
-    const q=new URLSearchParams(location.hash.slice(1)), u=q.get('u'), k=q.get('k');
-    if(u&&k){
-      localStorage.setItem('hs9_cloud_url',u.trim()); localStorage.setItem('hs9_cloud_key',k.trim()); localStorage.setItem('hs9_cloud_asked','1');
+    const q=new URLSearchParams(location.hash.slice(1)), u=q.get('u'), k=q.get('k'), sl=q.get('s');
+    if(sl) localStorage.setItem('hs9_stats_url',sl.trim());
+    if(u||sl){
+      if(u){ localStorage.setItem('hs9_cloud_url',u.trim()); localStorage.setItem('hs9_cloud_asked','1'); }
+      if(k) localStorage.setItem('hs9_cloud_key',k.trim());
       history.replaceState(null,'',location.pathname+location.search);
     }
   }catch{}
 })();
 function _lsGet(k){ try{ return localStorage.getItem(k)||''; }catch{ return ''; } }
 const CLOUD_URL=_lsGet('hs9_cloud_url'), CLOUD_KEY=_lsGet('hs9_cloud_key');
+function openStats(){
+  let u=_lsGet('hs9_stats_url');
+  if(!u){
+    const v=prompt('Wklej link do raportu Looker Studio:',''); if(!v||!v.trim()) return;
+    if(!/^https:\/\//.test(v.trim())){ alert('Link musi zaczynać się od https://'); return; }
+    try{ localStorage.setItem('hs9_stats_url',v.trim()); }catch{}
+    u=v.trim();
+  }
+  window.open(u,'_blank');
+}
+let _spTimer=null,_spLong=false;
+function _statsDown(){
+  _spLong=false; clearTimeout(_spTimer);
+  _spTimer=setTimeout(()=>{ _spLong=true; try{ navigator.vibrate&&navigator.vibrate(15); }catch{} setupCloud(); },600);
+}
+function _statsCancel(){ clearTimeout(_spTimer); }
+function _statsClick(){ if(_spLong){ _spLong=false; return; } openStats(); }
 function setupCloud(){
   try{ localStorage.setItem('hs9_cloud_asked','1'); }catch{}
   const u=prompt('Adres wdrożenia Apps Script (https://script.google.com/.../exec).\nPuste = bez zmian.',''); if(u===null) return;
-  const k=prompt('Tajny klucz (taki sam jak SECRET w skrypcie).\nPuste = bez zmian.',''); if(k===null) return;
+  const k=prompt('Tajny klucz (taki sam jak SECRET w skrypcie).\nPuste = bez zmian, wpisz - aby usunąć klucz.',''); if(k===null) return;
+  const sl=prompt('Link do raportu Looker Studio (statystyki).\nPuste = bez zmian.',''); if(sl===null) return;
   try{
     if(u.trim()) localStorage.setItem('hs9_cloud_url',u.trim());
-    if(k.trim()) localStorage.setItem('hs9_cloud_key',k.trim());
+    if(k.trim()) localStorage.setItem('hs9_cloud_key',k.trim()==='-'?'':k.trim());
+    if(sl.trim()) localStorage.setItem('hs9_stats_url',sl.trim());
   }catch{}
   location.reload();
 }
-const _cloudOn=!!(CLOUD_URL&&CLOUD_KEY);
+const _cloudOn=!!CLOUD_URL;   // klucz jest opcjonalny
 let _cloudDirty=false,_cloudTimer=null,_cloudBusy=false,_lastSig='';
 function _sig(){ const {updatedAt,...r}=state; return JSON.stringify(r); }
-let _cloudInfo={ico:'',txt:''};
+let _cloudInfo={ico:'',txt:''}, _everSynced=false;
 function _cloudStatus(t,detail){
   if(!_cloudOn) return;
+  if(t.includes('✅')) _everSynced=true;
   let txt=detail||'';
   if(!txt){
     if(t.includes('⏳')) txt='Synchronizuję…';
@@ -908,11 +931,11 @@ function _renderSettingsNow(){
       <span style="font-size:11px;color:white;">Kolor</span>
       <input type="color" id="_nativeBgPicker" style="position:absolute;opacity:0;width:100%;height:100%;top:0;left:0;cursor:pointer;" oninput="applyBgColor(this.value,false)" onchange="applyBgColor(this.value,true)">
     </label>
-    <button onclick="setupCloud()" style="display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;padding:0;">
+    <button onclick="_statsClick()" onpointerdown="_statsDown()" onpointerup="_statsCancel()" onpointerleave="_statsCancel()" onpointercancel="_statsCancel()" oncontextmenu="return false" style="-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;padding:0;">
       <div style="width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="20" x2="6" y2="13"/><line x1="12" y1="20" x2="12" y2="5"/><line x1="18" y1="20" x2="18" y2="10"/></svg>
       </div>
-      <span style="font-size:11px;color:white;">Chmura</span>
+      <span style="font-size:11px;color:white;">Statystyki</span>
     </button>
   </div>`;
 
