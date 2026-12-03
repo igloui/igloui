@@ -365,13 +365,6 @@ function openStats(){
   }
   window.open(u,'_blank');
 }
-let _spTimer=null,_spLong=false;
-function _statsDown(){
-  _spLong=false; clearTimeout(_spTimer);
-  _spTimer=setTimeout(()=>{ _spLong=true; try{ navigator.vibrate&&navigator.vibrate(15); }catch{} setupCloud(); },600);
-}
-function _statsCancel(){ clearTimeout(_spTimer); }
-function _statsClick(){ if(_spLong){ _spLong=false; return; } openStats(); }
 function setupCloud(){
   try{ localStorage.setItem('hs9_cloud_asked','1'); }catch{}
   const u=prompt('Adres wdrożenia Apps Script (https://script.google.com/.../exec).\nPuste = bez zmian.',''); if(u===null) return;
@@ -924,6 +917,12 @@ function _renderSettingsNow(){
 
   // Color icon + copy habits buttons
   html+=`<div style="display:flex;align-items:center;justify-content:center;gap:52px;padding:52px 0 16px;">
+    <button onclick="setupCloud()" style="display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;padding:0;">
+      <div style="width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      </div>
+      <span style="font-size:11px;color:white;">Link</span>
+    </button>
     <label style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;position:relative;">
       <div style="width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 C12 2 5 10 5 15a7 7 0 0 0 14 0C19 10 12 2 12 2z"/></svg>
@@ -931,7 +930,7 @@ function _renderSettingsNow(){
       <span style="font-size:11px;color:white;">Kolor</span>
       <input type="color" id="_nativeBgPicker" style="position:absolute;opacity:0;width:100%;height:100%;top:0;left:0;cursor:pointer;" oninput="applyBgColor(this.value,false)" onchange="applyBgColor(this.value,true)">
     </label>
-    <button onclick="_statsClick()" onpointerdown="_statsDown()" onpointerup="_statsCancel()" onpointerleave="_statsCancel()" onpointercancel="_statsCancel()" oncontextmenu="return false" style="-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;padding:0;">
+    <button onclick="openStats()" style="display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;padding:0;">
       <div style="width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="20" x2="6" y2="13"/><line x1="12" y1="20" x2="12" y2="5"/><line x1="18" y1="20" x2="18" y2="10"/></svg>
       </div>
