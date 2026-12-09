@@ -380,18 +380,26 @@ function setupCloud(){
 const _cloudOn=!!CLOUD_URL;   // klucz jest opcjonalny
 let _cloudDirty=false,_cloudTimer=null,_cloudBusy=false,_lastSig='';
 function _sig(){ const {updatedAt,...r}=state; return JSON.stringify(r); }
-let _cloudInfo={ico:'',txt:''}, _everSynced=false;
+let _cloudInfo={ico:'',txt:''}, _everSynced=false, _scriptVer=0;
+const NEED_VER=1;   // najstarsza wersja skryptu, z którą aplikacja ma działać
 function _cloudStatus(t,detail){
   if(!_cloudOn) return;
   if(t.includes('✅')) _everSynced=true;
   let txt=detail||'';
   if(!txt){
     if(t.includes('⏳')) txt='Synchronizuję…';
-    else if(t.includes('✅')){ const d=new Date(); txt='Zsynchronizowano '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+    else if(t.includes('✅')){ const d=new Date(); txt='Zsynchronizowano '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+(_scriptVer?' · skrypt v'+_scriptVer:''); }
     else txt='Błąd synchronizacji';
   }
   _cloudInfo={ico:t,txt};
   try{ if(_uiSettingsOpen) renderSettings(); }catch{}
+}
+// ocena odpowiedzi skryptu: nieaktualna wersja albo ostrzeżenie o niepełnym zapisie w Arkuszu
+function _cloudReport(j){
+  _scriptVer=j.ver||0;
+  if(_scriptVer<NEED_VER){ _cloudStatus('☁️⚠️','Skrypt w chmurze jest nieaktualny (brak numeru wersji). Wdróż nową wersję, inaczej Arkusz może mieć zły układ.'); return false; }
+  if(j.warn){ _cloudStatus('☁️⚠️','Dane zapisane, ale Arkusz nie zaktualizował się w pełni: '+j.warn); return false; }
+  _cloudStatus('☁️✅'); return true;
 }
 function _cloudErr(e){
   return (e instanceof SyntaxError)?'Skrypt zwrócił błąd zamiast danych — wdróż nową wersję (dostęp „Wszyscy”)':'Brak połączenia ze skryptem — sprawdź adres i czy dostęp to „Wszyscy”';
@@ -406,6 +414,23 @@ function _cloudSchedule(){
   if(!_cloudOn) return;
   clearTimeout(_cloudTimer); _cloudTimer=setTimeout(_cloudPush,2000); _cloudStatus('☁️⏳');
 }
+// Konflikt (dwa urządzenia): nawyki i ustawienia bierzemy z nowszego stanu, a dni scalamy po jednym;
+// przy tym samym dniu wygrywa ten zmieniony później (a bez znacznika czasu: suma wpisów)
+function _mergeStates(L,R){
+  const base=(R.updatedAt||0)>(L.updatedAt||0)?R:L;
+  const out=JSON.parse(JSON.stringify(base));
+  const dates=new Set([...Object.keys(L.daily||{}),...Object.keys(R.daily||{})]);
+  out.daily={};
+  dates.forEach(d=>{
+    const a=(L.daily||{})[d], b=(R.daily||{})[d];
+    if(!a) out.daily[d]=b;
+    else if(!b) out.daily[d]=a;
+    else if((a.t||0)===(b.t||0)) out.daily[d]={habits:Object.assign({},b.habits,a.habits),t:a.t};
+    else out.daily[d]=(a.t||0)>(b.t||0)?a:b;
+  });
+  out.updatedAt=Math.max(L.updatedAt||0,R.updatedAt||0)+1;
+  return JSON.parse(JSON.stringify(out));
+}
 function _applyRemote(r){
   state=migrateState(r.state); state.updatedAt=r.updatedAt; _lastSig=_sig();
   let json=JSON.stringify(state);
@@ -413,7 +438,6 @@ function _applyRemote(r){
   _idb.set(json).catch(()=>{});
   document.documentElement.style.setProperty('--bg',state.bg||'#061E0C');
   document.body.style.background=state.bg||'#061E0C';
-  try{ invalidateActiveSectorCache(); }catch{}
   renderHome();
 }
 async function _cloudPush(){
@@ -425,10 +449,14 @@ async function _cloudPush(){
     if(!state.updatedAt) state.updatedAt=Date.now();
     const ts=state.updatedAt;
     const r=await fetch(CLOUD_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({key:CLOUD_KEY,updatedAt:ts,state})});
+      body:JSON.stringify({key:CLOUD_KEY,updatedAt:ts,today:today(),state})});
     const j=await r.json();
-    if(j.ok){ if(state.updatedAt===ts) _cloudDirty=false; else again=true; _cloudStatus('☁️✅'); }
-    else if(j.remote&&j.remote.state&&j.remote.updatedAt>(state.updatedAt||0)){ _applyRemote(j.remote); _cloudDirty=false; _cloudStatus('☁️✅'); }
+    if(j.ok){ if(state.updatedAt===ts) _cloudDirty=false; else again=true; _cloudReport(j); }
+    else if(j.remote&&j.remote.state&&j.remote.updatedAt>(state.updatedAt||0)){
+      const merged=_mergeStates(state,Object.assign({},j.remote.state,{updatedAt:j.remote.updatedAt}));
+      _applyRemote({state:merged,updatedAt:merged.updatedAt});
+      _cloudDirty=true; again=true; _cloudStatus('☁️⏳');
+    }
     else _cloudStatus('☁️❌', j.error==='key'?'Zły klucz — zapisany w aplikacji ma '+CLOUD_KEY.length+' zn. (adres kończy się: …'+CLOUD_URL.slice(-12)+')':'Skrypt odrzucił zapis');
   }catch(e){ _cloudStatus('☁️❌',_cloudErr(e)); }
   _cloudBusy=false;
@@ -445,7 +473,7 @@ async function _cloudPull(){
     const rm=j.remote, loc=state.updatedAt||0;
     if(rm&&rm.state&&rm.updatedAt>loc) _applyRemote(rm);
     else if(!rm||!rm.state||rm.updatedAt<loc){ _cloudDirty=true; _cloudSchedule(); return; }
-    _cloudStatus('☁️✅');
+    _cloudReport(j);
   }catch(e){ _cloudStatus('☁️❌',_cloudErr(e)); }
 }
 window.addEventListener('online',()=>{ if(_cloudDirty) _cloudSchedule(); else _cloudPull(); });
@@ -497,7 +525,7 @@ function saveNow(){
 
 // ── Habits ──
 function habitComplete(hId, val){
-  getDayData().habits[hId] = val;
+  const dd=getDayData(); dd.habits[hId]=val; dd.t=Date.now();
   save();
 }
 function habitAdd(data){
@@ -516,39 +544,15 @@ function habitDelete(hId){
 }
 function habitReorder(fromId, toId){
   const from=state.habits.find(h=>h.id===fromId), to=state.habits.find(h=>h.id===toId);
-  if(!from||!to||from.sectorId!==to.sectorId) return false;
+  if(!from||!to) return false;
   const fi=state.habits.indexOf(from), ti=state.habits.indexOf(to);
   state.habits.splice(fi,1); state.habits.splice(ti,0,from);
-  state.habits.filter(h=>h.sectorId===from.sectorId).forEach((h,i)=>h.order=i);
+  state.habits.forEach((h,i)=>h.order=i);
   save();
   return true;
 }
 
 // ── Sectors ──
-function sectorAdd(){
-  const id='s'+Date.now();
-  state.sectors.push({id,name:'Nowy',schedules:[{startH:9,startM:0,endH:17,endM:0,weekdays:[0,1,2,3,4]}]});
-  save();
-  return id;
-}
-function sectorUpdate(sId, patch){
-  const sec=state.sectors.find(s=>s.id===sId); if(!sec) return;
-  Object.assign(sec, patch);
-  invalidateActiveSectorCache();
-  save();
-}
-function sectorDelete(sId){
-  state.sectors = state.sectors.filter(s=>s.id!==sId);
-  state.habits  = state.habits.filter(h=>h.sectorId!==sId);
-  expandedSectors.delete(sId);
-  invalidateActiveSectorCache();
-  save();
-}
-function sectorSetDefault(sId){
-  state.sectors.forEach(s=>{ s.isDefault = (s.id===sId ? !s.isDefault : false); });
-  invalidateActiveSectorCache();
-  save();
-}
 
 // ── Extras ──
 
@@ -587,24 +591,10 @@ function isWeekendDone(hId){
 function completeWeekend(hId){
   const k=weekendKey();
   if(!state.daily[k]) state.daily[k]={habits:{}};
-  state.daily[k].habits[hId]=true;
+  state.daily[k].habits[hId]=true; state.daily[k].t=Date.now();
   save();
 }
 
-let _activeSectorCache=null, _activeSectorCacheMin=-1;
-function getActiveSector(){
-  const now=new Date(); const curMin=now.getHours()*60+now.getMinutes();
-  if(_activeSectorCache!==null && curMin===_activeSectorCacheMin) return _activeSectorCache;
-  const jsd=jsDay();
-  let result=null;
-  for(const s of state.sectors)
-    for(const sc of (s.schedules||[]))
-      if(sc.weekdays.includes(jsd)&&curMin>=sc.startH*60+sc.startM&&curMin<sc.endH*60+sc.endM){ result=s; break; }
-  if(!result) result=state.sectors.find(s=>s.isDefault)||null;
-  _activeSectorCache=result; _activeSectorCacheMin=curMin;
-  return result;
-}
-function invalidateActiveSectorCache(){ _activeSectorCache=null; }
 
 
 // ── MODULE-LEVEL CONSTANTS ──
@@ -759,26 +749,6 @@ function closeSettings(){
   document.querySelector('.habits-scroll').style.overflow='';
 }
 
-function copyHabits(){
-  const lines = [];
-  state.sectors.forEach(sec => {
-    const habits = state.habits.filter(h => h.sectorId === sec.id);
-    if(!habits.length) return;
-    habits.forEach(h => {
-      lines.push(h.name);
-    });
-  });
-  const text = lines.join('\n').trim();
-  navigator.clipboard.writeText(text).then(() => {
-    const btn = document.querySelector('[onclick="copyHabits()"] div');
-    if(btn){ const orig = btn.innerHTML; btn.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#00ff88" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'; setTimeout(()=>{ btn.innerHTML=orig; },1800); }
-  }).catch(() => {
-    const ta = document.createElement('textarea');
-    ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
-    document.body.appendChild(ta); ta.select(); document.execCommand('copy');
-    document.body.removeChild(ta);
-  });
-}
 
 function applyBgColor(v,persist){
   if(!v||!/^#[0-9a-fA-F]{6}$/i.test(v)) return;
@@ -792,67 +762,8 @@ function applyBgColor(v,persist){
 
 
 // ── Render a single sector block (used by _renderSettingsNow + targeted updates) ──
-function _renderSector(sec, sh){
-  return `<div class="sector-block${expandedSectors.has(sec.id)?' expanded':''}" id="sb-${sec.id}">
-      <div class="sector-block-header" onclick="toggleSB('${sec.id}')">
-        <span class="sbn">${sec.name}</span>
-      </div>
-      <div class="sector-edit-panel" id="sep-${sec.id}">
-        <div style="padding:0 0 18px">
-          <input class="hd-name-input" id="sn-${sec.id}" value="${sec.name}" style="width:100%;box-sizing:border-box;margin-bottom:22px" oninput="sectorFieldUpdate('${sec.id}','name',-1,this.value)">
-          <div id="ssl-${sec.id}" style="display:${sec.isDefault?'none':'flex'};flex-direction:column;gap:14px">
-            ${(sec.schedules||[]).map((sc,si)=>`
-            <div id="ssr-${sec.id}-${si}" style="background:rgba(255,255,255,0.07);border-radius:16px;padding:18px 14px 14px;">
-              <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:14px">
-                <input class="time-input" type="number" inputmode="numeric" id="sh-${sec.id}-${si}" min="0" max="23" value="${sc.startH}" oninput="sectorFieldUpdate('${sec.id}','startH',${si},this.value)">
-                <span class="time-colon">:</span>
-                <input class="time-input" type="number" inputmode="numeric" id="sm-${sec.id}-${si}" min="0" max="59" value="${String(sc.startM).padStart(2,'0')}" oninput="sectorFieldUpdate('${sec.id}','startM',${si},this.value)">
-                <span style="color:rgba(255,255,255,0.3);padding:0 6px">–</span>
-                <input class="time-input" type="number" inputmode="numeric" id="eh-${sec.id}-${si}" min="0" max="23" value="${sc.endH}" oninput="sectorFieldUpdate('${sec.id}','endH',${si},this.value)">
-                <span class="time-colon">:</span>
-                <input class="time-input" type="number" inputmode="numeric" id="em-${sec.id}-${si}" min="0" max="59" value="${String(sc.endM).padStart(2,'0')}" oninput="sectorFieldUpdate('${sec.id}','endM',${si},this.value)">
-                ${sec.schedules.length>1?`<button class="del-sched-btn" onclick="removeSchedule('${sec.id}',${si})" style="margin-left:6px">×</button>`:''}
-              </div>
-              <div style="display:flex;align-items:center;justify-content:center;gap:6px">
-                ${DAYS.map((d,di)=>`<button class="day-btn${sc.weekdays.includes(di)?' active':''}" onclick="sectorDayToggle(this,'${sec.id}',${si},${di})">${d}</button>`).join('')}
-              </div>
-            </div>`).join('')}
-          </div>
-          <div style="display:${sec.isDefault?'none':'flex'};justify-content:center;margin-top:16px">
-            <button class="add-schedule-btn" onclick="addSchedule('${sec.id}')">${plusSVG}</button>
-          </div>
-          <div style="display:flex;gap:5px;margin-top:22px">
-            <button class="sec-act-btn danger" id="del-sec-${sec.id}" onclick="askDelete(this,'${sec.name.replace(/'/g,"\'")}',()=>deleteSector('${sec.id}'))" style="flex:0;padding:14px 20px">${trashSVG}</button>
-            <button onclick="setSectorDefaultAndClose('${sec.id}')" style="flex:0;padding:${sec.isDefault?'10px 16px':'12px 14px'};border:none;border-radius:12px;cursor:pointer;display:flex;align-items:center;gap:${sec.isDefault?'7px':'0'};background:${sec.isDefault?'rgba(61,221,101,0.18)':'rgba(255,255,255,0.06)'};color:${sec.isDefault?'var(--accent)':'rgba(255,255,255,0.4)'};font-family:inherit;font-size:13px;font-weight:600;transition:all .2s;-webkit-tap-highlight-color:transparent">${homeSVG(sec.isDefault)}${sec.isDefault?'<span>domyślny</span>':''}</button>
-            <button class="save-btn" onclick="saveSector('${sec.id}')" style="flex:1;padding:13px">Zapisz</button>
-          </div>
-        </div>
-      </div>
-      <div class="sector-habits-box" id="shb-${sec.id}" data-sid="${sec.id}"
-        ondragover="_shbDragOver(event)" ondrop="_shbDrop(event)" ondragend="_shbDragEnd(event)"
-        ontouchstart="_shbTouchStart(event)" ontouchmove="_shbTouchMove(event)" ontouchend="_shbTouchEnd(event)">
-        ${sh.map(h=>`<div class="sector-habit-row" id="shr-${h.id}" data-hid="${h.id}"
-          draggable="true"
-          ondragstart="_shbDragStart(event)"
-          onclick="hRowClick(event,'${h.id}')">
-          <span class="shr-name">${h.name}</span>
-        </div>`).join('')}
-      </div>
-      <div class="add-habit-row" onclick="openNewHabit('${sec.id}')">${plusSVG}</div>
-    </div>`;
-}
 
 // Targeted single-sector update (no scroll reset, no full rebuild)
-function refreshSector(sId){
-  const el=document.getElementById('sb-'+sId); if(!el) return;
-  const sec=state.sectors.find(s=>s.id===sId); if(!sec) return;
-  const sh=state.habits
-    .map((h,i)=>({h,i}))
-    .filter(({h})=>h.sectorId===sId)
-    .sort((a,b)=>(a.h.order||0)-(b.h.order||0)||(a.i-b.i))
-    .map(({h})=>h);
-  el.outerHTML=_renderSector(sec,sh);
-}
 
 
 // ══════════════════════════════════════════════════════
@@ -957,79 +868,9 @@ function _renderSettingsNow(){
 function toggleFold(key){
   if(key==='settings'){ _uiSettingsOpen=!_uiSettingsOpen; renderSettings(); return; }
 }
-const expandedSectors=new Set();
-function toggleSB(sId){
-  if(expandedSectors.has(sId)) expandedSectors.delete(sId);
-  else{ expandedSectors.add(sId); setTimeout(()=>document.getElementById(`sn-${sId}`)?.focus(),120); }
-  renderSettings();
-}
 const homeSVG=(active)=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="${active?'var(--accent)':'none'}" stroke="${active?'var(--accent)':'rgba(255,255,255,0.4)'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5z"/><polyline points="9 21 9 12 15 12 15 21"/></svg>`;
-function setSectorDefaultAndClose(sId){
-  sectorSetDefault(sId);
-  const sec=state.sectors.find(s=>s.id===sId); if(!sec) return;
-  const nameEl=document.getElementById('sn-'+sId);
-  if(nameEl){const n=nameEl.value.trim(); if(n) sec.name=n;}
-  const ssl=document.getElementById('ssl-'+sId);
-  const rows=ssl?Array.from(ssl.children).filter(el=>el.id&&el.id.startsWith('ssr-'+sId+'-')):[];
-  if(rows.length){
-    sec.schedules=rows.map(row=>{
-      const si=row.id.split('-').pop();
-      const days=[];
-      row.querySelectorAll('.day-btn').forEach((b,di)=>{ if(b.classList.contains('active')) days.push(di); });
-      return {
-        startH:clamp(parseInt(document.getElementById('sh-'+sId+'-'+si)?.value)||0,0,23),
-        startM:clamp(parseInt(document.getElementById('sm-'+sId+'-'+si)?.value)||0,0,59),
-        endH:clamp(parseInt(document.getElementById('eh-'+sId+'-'+si)?.value)||0,0,23),
-        endM:clamp(parseInt(document.getElementById('em-'+sId+'-'+si)?.value)||0,0,59),
-        weekdays:days
-      };
-    });
-  }
-  expandedSectors.delete(sId);
-  save(); renderSettings();
-}
 
 /* ── SECTOR CRUD ── */
-function addSchedule(sId){
-  const sec=state.sectors.find(s=>s.id===sId); if(!sec) return;
-  const l=sec.schedules[sec.schedules.length-1]||{startH:9,startM:0,endH:17,endM:0,weekdays:[0,1,2,3,4]};
-  sec.schedules.push({...l,weekdays:[...l.weekdays]}); save(); renderSettings();
-  setTimeout(()=>{ const el=document.getElementById(`sb-${sId}`); if(el&&!el.classList.contains('expanded')) el.classList.add('expanded'); },30);
-}
-function removeSchedule(sId,si){ const sec=state.sectors.find(s=>s.id===sId); if(!sec||sec.schedules.length<=1) return; sec.schedules.splice(si,1); save(); renderSettings(); }
-
-// ── Live sector state update helpers ──
-// Called oninput/onclick from the sector edit panel — keep state in sync with DOM immediately.
-// saveSector() only needs to call save(); no DOM read required.
-function sectorFieldUpdate(sId, field, si, rawVal){
-  const sec=state.sectors.find(s=>s.id===sId); if(!sec) return;
-  if(field==='name'){ sec.name=rawVal.trim()||sec.name; return; }
-  if(!sec.schedules[si]) return;
-  sec.schedules[si][field]=clamp(parseInt(rawVal)||0,
-    field.endsWith('H')?0:0,
-    field.endsWith('H')?23:59);
-}
-function sectorDayToggle(btn, sId, si, di){
-  const sec=state.sectors.find(s=>s.id===sId); if(!sec||!sec.schedules[si]) return;
-  btn.classList.toggle('active');
-  const days=[];
-  const row=document.getElementById(`ssr-${sId}-${si}`);
-  row?.querySelectorAll('.day-btn').forEach((b,idx)=>{ if(b.classList.contains('active')) days.push(idx); });
-  sec.schedules[si].weekdays=days;
-}
-function saveSector(sId){
-  const sec=state.sectors.find(s=>s.id===sId); if(!sec) return;
-  invalidateActiveSectorCache();
-  save(); expandedSectors.delete(sId); renderSettings();
-}
-// saveSectorSilent — no-op, saveNow() follows immediately in visibilitychange/pagehide
-function saveSectorSilent(sId){}
-function clamp(v,mn,mx){ return Math.min(mx,Math.max(mn,v)); }
-function addSector(){
-  const nid='s'+Date.now();
-  state.sectors.push({id:nid,name:'Nowy',schedules:[{startH:9,startM:0,endH:17,endM:0,weekdays:[0,1,2,3,4]}]});
-  expandedSectors.add(nid); save(); renderSettings();
-}
 
 /* ── 2-STEP DELETE CONFIRM ── */
 const _delTimers={};
@@ -1052,7 +893,6 @@ function askDelete(btn,label,onConfirm){
   },3000);
 }
 
-function deleteSector(sId){ sectorDelete(sId); renderSettings(); }
 
 /* ── DRAG — habits ── */
 let dragId=null,dragOverId=null;
@@ -1388,18 +1228,10 @@ self.addEventListener('fetch',e=>{
 renderHome();
 setInterval(renderHome,60000);
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden){ invalidateActiveSectorCache(); renderHome(); return; }
-  document.querySelectorAll('.sector-block.expanded').forEach(block=>{
-    const sId=block.id.replace('sb-','');
-    if(sId) saveSectorSilent(sId);
-  });
+  if(!document.hidden){ renderHome(); return; }
   saveNow(); // flush any pending debounced save before app goes to background
 });
 window.addEventListener('pagehide',()=>{
-  document.querySelectorAll('.sector-block.expanded').forEach(block=>{
-    const sId=block.id.replace('sb-','');
-    if(sId) saveSectorSilent(sId);
-  });
   saveNow();
 });
 
