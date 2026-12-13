@@ -192,6 +192,9 @@ html,body{background:var(--bg);color:#ffffff;font-family:-apple-system,'SF Pro T
   <button id="addFab" onclick="openNewHabit()" aria-label="Dodaj nawyk" style="position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 22px);width:54px;height:54px;border-radius:50%;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.18);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 6px 18px rgba(0,0,0,0.35);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:15;-webkit-tap-highlight-color:transparent;touch-action:manipulation">
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
   </button>
+  <button id="gearBtn" onclick="toggleFold('settings')" aria-label="Ustawienia" style="position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);width:54px;height:54px;border-radius:50%;border:none;background:none;color:#fff;opacity:0.55;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:15;-webkit-tap-highlight-color:transparent;touch-action:manipulation">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  </button>
 </div>
 
 <!-- HABIT DETAIL -->
@@ -384,7 +387,7 @@ const _cloudOn=!!CLOUD_URL;   // klucz jest opcjonalny
 let _cloudDirty=false,_cloudTimer=null,_cloudBusy=false,_lastSig='';
 function _sig(){ const {updatedAt,...r}=state; return JSON.stringify(r); }
 let _cloudInfo={ico:'',txt:''}, _everSynced=false, _scriptVer=0;
-const NEED_VER=1;   // najstarsza wersja skryptu, z którą aplikacja ma działać
+const NEED_VER=2;   // najstarsza wersja skryptu, z którą aplikacja ma działać
 function _cloudStatus(t,detail){
   if(!_cloudOn) return;
   if(t.includes('✅')) _everSynced=true;
@@ -772,29 +775,6 @@ function applyBgColor(v,persist){
 // ══════════════════════════════════════════════════════
 // KALENDARZ TYGODNIOWY — widok w settings
 // ══════════════════════════════════════════════════════
-function _renderCalendar(list){
-  const _D=['P','W','Ś','C','P','S','N'];
-  let h=`<div style="padding-top:max(env(safe-area-inset-top,44px),44px)"><div style="margin:0;overflow:hidden;width:100%;box-sizing:border-box">`;
-  h+=`<div style="display:grid;grid-template-columns:repeat(7,1fr);padding:12px 0 10px">`;
-  _D.forEach(d=>h+=`<div style="text-align:center;font-size:18px;color:#fff;font-weight:400;letter-spacing:.03em">${d}</div>`);
-  h+=`</div>`;
-  list.forEach(habit=>{
-    h+=`<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px">`;
-    let d=0;
-    while(d<7){
-      if(habit.days.includes(d)){
-        let span=1;
-        while(d+span<7&&habit.days.includes(d+span)) span++;
-        h+=`<div style="grid-column:span ${span};padding:2px 2px"><div onclick="openHabitDetail('${habit.id}')" style="background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 4px;font-size:18px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;text-align:center">${habit.name}</div></div>`;
-        d+=span;
-      } else { h+=`<div style="height:43px"></div>`; d++; }
-    }
-    h+=`</div>`;
-  });
-  h+=`</div></div>`;
-  return h;
-}
-
 // ══════════════════════════════════════════════════════
 // RENDEROWANIE — SETTINGS
 // ══════════════════════════════════════════════════════
@@ -811,19 +791,17 @@ function _renderSettingsNow(){
 
   // ── PER-RENDER HABIT CACHE (computed once, reused throughout) ──
   const _flat=state.habits.map((h,i)=>({h,i})).sort((a,b)=>(a.h.order||0)-(b.h.order||0)||(a.i-b.i)).map(({h})=>h);
-  html+=_renderCalendar(_flat);
   if(_flat.length){
-    html+=`<div style="padding:34px 20px 0" ondragover="_shbDragOver(event)" ondrop="_shbDrop(event)" ondragend="_shbDragEnd(event)" ontouchstart="_shbTouchStart(event)" ontouchmove="_shbTouchMove(event)" ontouchend="_shbTouchEnd(event)">`;
+    html+=`<div style="padding:calc(env(safe-area-inset-top,0px) + 84px) 20px 0" ondragover="_shbDragOver(event)" ondrop="_shbDrop(event)" ondragend="_shbDragEnd(event)" ontouchstart="_shbTouchStart(event)" ontouchmove="_shbTouchMove(event)" ontouchend="_shbTouchEnd(event)">`;
     _flat.forEach(h=>{
       html+=`<div class="sector-habit-row" id="shr-${h.id}" data-hid="${h.id}" draggable="true" ondragstart="_shbDragStart(event)" onclick="hRowClick(event,'${h.id}')" style="display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:rgba(255,255,255,0.32);border-radius:var(--radius);padding:14px 10px;margin-bottom:6px;font-size:18px;color:#fff;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.name}</span></div>`;
     });
     html+=`</div>`;
+  } else {
+    html+=`<div style="padding:calc(env(safe-area-inset-top,0px) + 140px) 30px 0;text-align:center;color:rgba(255,255,255,0.4);font-size:15px">Dotknij +, aby dodać pierwszy nawyk</div>`;
   }
 
-  // ── GEAR ICON — toggles sectors/settings below ──
-  html+=`<div onclick="toggleFold('settings')" style="display:flex;align-items:center;justify-content:center;padding:32px 20px 14px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color:${settingsOpen?'#fff':'rgba(255,255,255,0.35)'}"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-  </div>`;
+  { const gb=document.getElementById('gearBtn'); if(gb) gb.style.opacity=settingsOpen?'1':'0.55'; }
 
   if(settingsOpen){
 
@@ -868,7 +846,11 @@ function _renderSettingsNow(){
 }
 
 function toggleFold(key){
-  if(key==='settings'){ _uiSettingsOpen=!_uiSettingsOpen; renderSettings(); return; }
+  if(key==='settings'){
+    _uiSettingsOpen=!_uiSettingsOpen; renderSettings();
+    if(_uiSettingsOpen) setTimeout(()=>{ const sc=document.getElementById('settingsScroll'); if(sc&&sc.scrollTo) sc.scrollTo({top:sc.scrollHeight,behavior:'smooth'}); },80);
+    return;
+  }
 }
 const homeSVG=(active)=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="${active?'var(--accent)':'none'}" stroke="${active?'var(--accent)':'rgba(255,255,255,0.4)'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5z"/><polyline points="9 21 9 12 15 12 15 21"/></svg>`;
 
@@ -1039,19 +1021,14 @@ function openHabitDetail(hId,defaultSector){
   const selCss='background:transparent;border:none;color:#fff;font-size:24px;font-family:inherit;text-align:center;text-align-last:center;-webkit-appearance:none;appearance:none;padding:8px 6px;outline:none;color-scheme:dark;min-width:58px';
   const tp=(h.time||'').split(':'), hh0=tp[0]||'', mm0=tp[1]||'';
   const hSel=document.createElement('select'); hSel.id='hdth'; hSel.style.cssText=selCss;
-  hSel.innerHTML='<option value="">--</option>'+Array.from({length:24},(_,i)=>{ const v=String(i).padStart(2,'0'); return '<option value="'+v+'"'+(v===hh0?' selected':'')+'>'+v+'</option>'; }).join('');
+  hSel.innerHTML=Array.from({length:24},(_,i)=>{ const v=String(i).padStart(2,'0'); return '<option value="'+v+'"'+(v===(hh0||'00')?' selected':'')+'>'+v+'</option>'; }).join('');
   const colon=document.createElement('span'); colon.textContent=':'; colon.style.cssText='font-size:24px;color:#fff;opacity:.7';
   const mSel=document.createElement('select'); mSel.id='hdtm'; mSel.style.cssText=selCss;
   const mins=[]; for(let m=0;m<60;m+=TIME_STEP) mins.push(String(m).padStart(2,'0'));
   if(mm0 && mins.indexOf(mm0)<0){ mins.push(mm0); mins.sort(); }   // zachowaj minuty spoza kroku (np. wcześniej zapisane 08:45)
   mSel.innerHTML=mins.map(v=>'<option value="'+v+'"'+(v===(mm0||'00')?' selected':'')+'>'+v+'</option>').join('');
-  mSel.style.opacity=hh0?'1':'.4';
-  hSel.onchange=()=>{ mSel.style.opacity=hSel.value?'1':'.4'; };
   pill.appendChild(hSel); pill.appendChild(colon); pill.appendChild(mSel);
-  const tClr=document.createElement('button'); tClr.textContent='×';
-  tClr.style.cssText='background:none;border:none;color:rgba(255,255,255,0.4);font-size:22px;line-height:1;cursor:pointer;padding:4px 6px';
-  tClr.onclick=()=>{ hSel.value=''; mSel.value='00'; mSel.style.opacity='.4'; };
-  tWrap.appendChild(pill); tWrap.appendChild(tClr); body.appendChild(tWrap);
+  tWrap.appendChild(pill); body.appendChild(tWrap);
 
   // URL — centered icon, tap expands input below
   const urlRow=document.createElement('div');
@@ -1101,8 +1078,8 @@ function saveHabitDetail(){
     days=DAYS.map((_,i)=>document.getElementById(`hdd${i}`)?.classList.contains('active')?i:-1).filter(x=>x>=0);
   }
   const url=document.getElementById('hdu')?.value.trim()||'';
-  const _th=document.getElementById('hdth')?.value||'';
-  const time=_th?(_th+':'+(document.getElementById('hdtm')?.value||'00')):'';
+  const _th=document.getElementById('hdth')?.value||'00', _tm=document.getElementById('hdtm')?.value||'00';
+  const time=(_th==='00'&&_tm==='00')?'':(_th+':'+_tm);   // 00:00 = bez godziny (cały dzień)
   if(editHabitId==='new'){
     habitAdd({name,type:'checkbox',days,time,url});
   } else {
