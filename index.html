@@ -387,7 +387,7 @@ const _cloudOn=!!CLOUD_URL;   // klucz jest opcjonalny
 let _cloudDirty=false,_cloudTimer=null,_cloudBusy=false,_lastSig='';
 function _sig(){ const {updatedAt,...r}=state; return JSON.stringify(r); }
 let _cloudInfo={ico:'',txt:''}, _everSynced=false, _scriptVer=0;
-const NEED_VER=2;   // najstarsza wersja skryptu, z którą aplikacja ma działać
+const NEED_VER=3;   // najstarsza wersja skryptu, z którą aplikacja ma działać
 function _cloudStatus(t,detail){
   if(!_cloudOn) return;
   if(t.includes('✅')) _everSynced=true;
@@ -646,7 +646,8 @@ function _renderHomeNow(){
     .map(({h})=>h);
   const remaining=habits.filter(h=>{
     if(isWeekendHabit(h)) return !isWeekendDone(h.id);
-    return !isDone(dd.habits[h.id]);
+    const v=dd.habits[h.id];
+    return !isDone(v) && v!==false;   // false = oznaczone jako niezrobione
   });
 
   if(remaining.length===0){
@@ -678,7 +679,7 @@ function _renderHomeNow(){
   diffZone(hList, remaining.map(h=>({key:'h'+h.id,h})), item=>{
     const h=item.h, row=document.createElement('div');
     row.id='row-h'+h.id; row.className='habit-row row-enter';
-    row.style.userSelect='none';row.style.webkitUserSelect='none';
+    row.style.userSelect='none';row.style.webkitUserSelect='none';row.style.webkitTouchCallout='none';
     row.innerHTML=`<span class="habit-name">${h.name}</span>`;
     return row;
   });
@@ -735,6 +736,28 @@ function handleHabitTap(hId){
   if(h.url){ try{ openAppLink(h.url); }catch(e){} }
   if(row) animateRemoveRow(row, ()=>renderHome(), 400);
   else renderHome();
+}
+
+// Przytrzymanie zadania = „nie zrobiłem”: znika z listy na dziś, a w Historii dostaje Zaliczone = 0
+function handleHabitMiss(hId){
+  const h=state.habits.find(x=>x.id===hId); if(!h) return;
+  const row=document.getElementById('row-h'+hId);
+  habitComplete(hId,false);
+  try{ navigator.vibrate&&navigator.vibrate(25); }catch{}
+  if(row) animateRemoveRow(row, ()=>renderHome(), 400); else renderHome();
+  _toast('Niezrobione: '+h.name, 'Cofnij', ()=>{ const dd=getDayData(); delete dd.habits[hId]; dd.t=Date.now(); save(); renderHome(); });
+}
+let _toastTimer=null;
+function _toast(text,actionLabel,onAction){
+  let t=document.getElementById('_toast');
+  if(!t){ t=document.createElement('div'); t.id='_toast';
+    t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 28px);z-index:99990;max-width:88vw;display:flex;align-items:center;gap:14px;background:rgba(40,40,40,0.96);color:#fff;border-radius:16px;padding:12px 16px;font:500 14px system-ui;box-shadow:0 8px 24px rgba(0,0,0,0.4)';
+    document.body.appendChild(t); }
+  t.innerHTML=''; const sp=document.createElement('span'); sp.textContent=text; sp.style.cssText='overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+  const b=document.createElement('button'); b.textContent=actionLabel; b.style.cssText='background:none;border:none;color:#3ddd65;font:600 14px system-ui;padding:4px 2px;cursor:pointer';
+  b.onclick=()=>{ clearTimeout(_toastTimer); t.style.display='none'; try{ onAction(); }catch{} };
+  t.appendChild(sp); t.appendChild(b); t.style.display='flex';
+  clearTimeout(_toastTimer); _toastTimer=setTimeout(()=>{ t.style.display='none'; },5000);
 }
 
 /* ── SETTINGS ── */
@@ -1199,19 +1222,35 @@ self.addEventListener('fetch',e=>{
 (()=>{
   const list=document.getElementById('habitsList');
   if(!list) return;
-  let _ts=0, _ty=0, _moved=false, _hId=null;
+  let _ts=0, _ty=0, _moved=false, _hId=null, _lt=null, _longFired=false, _lastTouch=0;
+  const LONG_MS=550;
+  const startLong=hId=>{ clearTimeout(_lt); _longFired=false; _lt=setTimeout(()=>{ _longFired=true; handleHabitMiss(hId); },LONG_MS); };
   list.addEventListener('touchstart',e=>{
     const row=e.target.closest('.habit-row'); if(!row) return;
+    _lastTouch=Date.now();
     _hId=row.id.replace('row-h',''); _ts=Date.now(); _ty=e.touches[0].clientY; _moved=false;
+    startLong(_hId);
   },{passive:true});
   list.addEventListener('touchmove',e=>{
-    if(Math.abs(e.touches[0].clientY-_ty)>5) _moved=true;
+    if(Math.abs(e.touches[0].clientY-_ty)>5){ _moved=true; clearTimeout(_lt); }
   },{passive:true});
   list.addEventListener('touchend',e=>{
-    if(!_moved&&_hId&&Date.now()-_ts<400) handleHabitTap(_hId);
+    _lastTouch=Date.now(); clearTimeout(_lt);
+    if(!_longFired && !_moved && _hId && Date.now()-_ts<400) handleHabitTap(_hId);
     _hId=null;
   },{passive:true});
+  list.addEventListener('touchcancel',()=>{ clearTimeout(_lt); _hId=null; },{passive:true});
+  // mysz (komputer): przytrzymanie też działa
+  list.addEventListener('mousedown',e=>{
+    if(Date.now()-_lastTouch<800) return;
+    const row=e.target.closest('.habit-row'); if(!row) return;
+    startLong(row.id.replace('row-h',''));
+  });
+  list.addEventListener('mouseup',()=>{ if(Date.now()-_lastTouch>=800) clearTimeout(_lt); });
+  list.addEventListener('mouseleave',()=>{ clearTimeout(_lt); });
+  list.addEventListener('contextmenu',e=>e.preventDefault());
   list.addEventListener('click',e=>{
+    if(_longFired){ _longFired=false; return; }   // po przytrzymaniu nie liczymy kliknięcia jako zaliczenia
     const row=e.target.closest('.habit-row'); if(!row) return;
     const hId=row.id.replace('row-h',''); handleHabitTap(hId);
   });
